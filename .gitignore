@@ -1,0 +1,27 @@
+node_modules/
+dist/
+build/
+*.tsbuildinfo
+.env
+.env.local
+*.log
+coverage/
+.DS_Store
+apps/api/prisma/*.db
+packages/scoring/dist/
+# Source spreadsheets / workbooks — real company data, not needed at runtime (app uses the DB + apps/web/public/data).
+*.xlsx
+source_workbook.xlsx
+
+# Playwright MCP test snapshots (transient; some contain captured form input / PII).
+.playwright-mcp/
+
+# Legacy standalone scorecard export (the app this project replaces) — ~900KB artifact, not part of the build.
+Detailer Scorecard App.html
+
+# Redundant source copy of the timeline JSON — byte-identical to apps/web/public/data/, which is what the app serves.
+/data/
+
+# Manually-applied data seed fixtures — contain REAL employee bank/salary, client contacts, and project data.
+# Not referenced by code (seed.ts is the tracked seed). Keep these local-only; never commit.
+apps/api/prisma/seed-*.sql

@@ -1,0 +1,24 @@
+{
+  "name": "detailer-appraisal-tracker",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Detailer Performance & Appraisal Tracker — replaces the manual STOP Meeting / Detailing spreadsheet.",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build:scoring": "npm run build -w @detailer/scoring",
+    "build": "npm run build:scoring && npm run build -w @detailer/api && npm run build -w @detailer/web",
+    "test": "npm run test -w @detailer/scoring",
+    "test:scoring": "npm run test -w @detailer/scoring",
+    "dev:api": "npm run start:dev -w @detailer/api",
+    "dev:web": "npm run dev -w @detailer/web",
+    "db:generate": "npm run prisma:generate -w @detailer/api",
+    "db:migrate": "npm run prisma:migrate -w @detailer/api",
+    "db:seed": "npm run prisma:seed -w @detailer/api"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

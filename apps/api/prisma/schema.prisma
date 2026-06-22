@@ -1,0 +1,937 @@
+// Detailer Performance & Appraisal Tracker — database schema.
+// See ../../../DOMAIN_SPEC.md for the scoring rules these tables feed.
+// Principles: never destroy history (soft-delete + versioned rubric), store raw inputs, cache computed
+// values alongside the rubric version that produced them.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  // Runtime connection. On Supabase use the pooled (PgBouncer, port 6543) connection string here.
+  url       = env("DATABASE_URL")
+  // Direct (non-pooled, port 5432) connection used only for migrations/introspection.
+  // On Supabase set this to the "Direct connection" string. Locally it can equal DATABASE_URL.
+  directUrl = env("DIRECT_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Enums
+// ---------------------------------------------------------------------------
+
+enum Role {
+  ADMIN
+  SENIOR
+  JUNIOR
+}
+
+enum DetailerLevel {
+  JUNIOR
+  SENIOR
+  JUNIOR_ARCHITECT
+  SENIOR_ARCHITECT
+}
+
+// Employment lifecycle for an employee (HR / appraisal history).
+enum EmploymentStatus {
+  PROBATION
+  CONFIRMED
+  NOTICE
+  EXITED
+}
+
+// Leave & Permission (4.8 / v4). Casual + Sick + Earned (12/12/12) + Unpaid (LOP); Permission = hourly.
+enum LeaveType {
+  ANNUAL // legacy — replaced by CASUAL/SICK/EARNED
+  SICK
+  UNPAID
+  PERMISSION // hourly time-off
+  CASUAL
+  EARNED
+}
+
+enum LeaveStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+// Employment & salary event log (4.9).
+enum EmploymentEventType {
+  PROBATION_START
+  PROBATION_END
+  CONFIRMATION
+  SALARY_REVISION
+  APPRAISAL
+  PROMOTION
+  ROLE_CHANGE
+  NOTICE
+  EXIT
+  OTHER
+}
+
+// Sales pipeline (4.7).
+enum SalesStage {
+  NEW
+  QUALIFIED
+  QUOTED
+  WON
+  LOST
+}
+
+// Half-day part for leave (v3 ops platform).
+enum LeaveDayPart {
+  FULL
+  FORENOON
+  AFTERNOON
+}
+
+// Cascading goals (management -> senior -> junior).
+enum GoalStatus {
+  ON_TRACK
+  AT_RISK
+  DELAYED
+  DONE
+}
+
+// Task lifecycle for resource allocation.
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  BLOCKED
+  DONE
+}
+
+
+enum MetricInputType {
+  COUNT
+  HOURS
+}
+
+enum TimelineTeam {
+  ARCHITECTURE
+  DETAILING
+}
+
+// ---------------------------------------------------------------------------
+// Core
+// ---------------------------------------------------------------------------
+
+model User {
+  id           String   @id @default(uuid())
+  username     String   @unique // the login "user ID" — admin-generated, any format
+  email        String? // optional profile field — NOT used to log in
+  passwordHash String? // bcrypt hash of the login password (the only credential)
+  displayName  String
+  role         Role
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  employee            Employee?
+  managedEmployees    Employee[]           @relation("EmployeeManager")
+  createdRubrics      RubricVersion[]      @relation("RubricCreatedBy")
+  createdEvaluations  DrawingEvaluation[]  @relation("EvalCreatedBy")
+  updatedEvaluations  DrawingEvaluation[]  @relation("EvalUpdatedBy")
+  createdTimelineEntries TimelineEntry[]   @relation("TimelineCreatedBy")
+  leaveRequestsCreated     LeaveRequest[]     @relation("LeaveCreatedBy")
+  leaveRequestsReviewed    LeaveRequest[]     @relation("LeaveReviewedBy")
+  feedbackAsManager        FeedbackRecord[]   @relation("FeedbackManager")
+  feedbackCreated          FeedbackRecord[]   @relation("FeedbackCreatedBy")
+  feedbackEvents           FeedbackEvent[]    @relation("FeedbackEventBy")
+  askerAsManager           AskerReview[]      @relation("AskerManager")
+  askerCreated             AskerReview[]      @relation("AskerCreatedBy")
+  employmentEventsRecorded EmploymentEvent[]  @relation("EmploymentRecordedBy")
+  salesOwned               SalesOpportunity[] @relation("SalesOwner")
+  salesCreated             SalesOpportunity[] @relation("SalesCreatedBy")
+
+  @@map("users")
+}
+
+model Employee {
+  id            String        @id @default(uuid())
+  userId        String?       @unique
+  user          User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  fullName      String
+  employeeCode  String        @unique
+  detailerLevel DetailerLevel
+  joinDate      DateTime?
+  isActive      Boolean       @default(true)
+  // Work email — optional profile/contact field; NOT used to authenticate.
+  email         String?
+  // Earned-Leave balance carried forward from the previous year (real Leave Card:
+  // "Previous year Balance Earned Leave"); added on top of this year's prorated EL.
+  earnedLeaveCarryForward Float @default(0)
+  // HR / org fields (used by the operations platform: scoping, appraisal history).
+  employmentStatus EmploymentStatus @default(CONFIRMED)
+  // The login (User) this employee reports to — drives "managers see their team" visibility.
+  reportingManagerId String?
+  reportingManager   User?     @relation("EmployeeManager", fields: [reportingManagerId], references: [id], onDelete: SetNull)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  periods AppraisalPeriod[]
+  leaveRequests    LeaveRequest[]
+  feedbackRecords  FeedbackRecord[]
+  askerReviews     AskerReview[]     @relation("AskerSubject")
+  employmentEvents EmploymentEvent[]
+  workSessions     WorkSession[]
+  salaryStructure  SalaryStructure?
+  salaryStatements SalaryStatement[]
+  goals            Goal[]
+  tasks            Task[]
+
+  @@index([detailerLevel])
+  @@index([reportingManagerId])
+  @@map("employees")
+}
+
+model Project {
+  id       String  @id @default(uuid())
+  name     String
+  code     String  @unique
+  client   String?
+  isActive Boolean @default(true)
+
+  evaluations DrawingEvaluation[]
+  stages      Stage[]
+  tasks       Task[]
+
+  @@map("projects")
+}
+
+// ---------------------------------------------------------------------------
+// Rubric (versioned). The active version drives the scoring engine.
+// ---------------------------------------------------------------------------
+
+model Metric {
+  id          String          @id @default(uuid())
+  // Free-form key (was the MetricKey enum) so admins can add NEW aspects at runtime.
+  key         String          @unique
+  displayName String
+  inputType   MetricInputType
+
+  bands    RubricBand[]
+  weights  RoleKraWeight[]
+  scores   EvaluationScore[]
+  secondaryEntries SecondaryTrackEntry[]
+  formulasAsSecondary RoleScoreFormula[] @relation("FormulaSecondaryMetric")
+
+  @@map("metrics")
+}
+
+model RubricVersion {
+  id           String   @id @default(uuid())
+  versionLabel String   @unique
+  effectiveFrom DateTime @default(now())
+  isActive     Boolean  @default(false)
+  createdById  String?
+  createdBy    User?    @relation("RubricCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt    DateTime @default(now())
+  deletedAt    DateTime?
+
+  bands       RubricBand[]
+  weights     RoleKraWeight[]
+  formulas    RoleScoreFormula[]
+  evaluations DrawingEvaluation[]
+
+  @@map("rubric_versions")
+}
+
+model RubricBand {
+  id              String        @id @default(uuid())
+  rubricVersionId String
+  rubricVersion   RubricVersion @relation(fields: [rubricVersionId], references: [id], onDelete: Cascade)
+  metricId        String
+  metric          Metric        @relation(fields: [metricId], references: [id])
+  minValue        Decimal       @db.Decimal(12, 4)
+  maxValue        Decimal?      @db.Decimal(12, 4) // null = open-ended
+  scorePercent    Decimal       @db.Decimal(5, 4) // 0..1
+
+  @@index([rubricVersionId, metricId])
+  @@map("rubric_bands")
+}
+
+model RoleKraWeight {
+  id              String        @id @default(uuid())
+  rubricVersionId String
+  rubricVersion   RubricVersion @relation(fields: [rubricVersionId], references: [id], onDelete: Cascade)
+  detailerLevel   DetailerLevel
+  metricId        String
+  metric          Metric        @relation(fields: [metricId], references: [id])
+  weightage       Decimal       @db.Decimal(5, 4)
+
+  @@unique([rubricVersionId, detailerLevel, metricId])
+  @@map("role_kra_weights")
+}
+
+// Per-role yearly formula (data-driven; see DOMAIN_SPEC §3).
+// yearlyTotal = shopWeight × yearlyShopAverage + secondaryWeight × yearlySecondaryAverage
+model RoleScoreFormula {
+  id                String        @id @default(uuid())
+  rubricVersionId   String
+  rubricVersion     RubricVersion @relation(fields: [rubricVersionId], references: [id], onDelete: Cascade)
+  detailerLevel     DetailerLevel
+  secondaryMetricId String?
+  secondaryMetric   Metric?       @relation("FormulaSecondaryMetric", fields: [secondaryMetricId], references: [id])
+  shopWeight        Decimal       @db.Decimal(5, 4)
+  secondaryWeight   Decimal       @db.Decimal(5, 4)
+
+  @@unique([rubricVersionId, detailerLevel])
+  @@map("role_score_formulas")
+}
+
+// ---------------------------------------------------------------------------
+// Transactional data
+// ---------------------------------------------------------------------------
+
+model AppraisalPeriod {
+  id          String   @id @default(uuid())
+  employeeId  String
+  employee    Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  year        Int // fiscal year start (April). 2026 = Apr 2026 – Mar 2027.
+  periodIndex Int // 1..24 (two per month)
+  label       String
+  startDate   DateTime
+  endDate     DateTime
+
+  evaluations      DrawingEvaluation[]
+  secondaryEntries SecondaryTrackEntry[]
+
+  @@unique([employeeId, year, periodIndex])
+  @@index([employeeId, year])
+  @@map("appraisal_periods")
+}
+
+model DrawingEvaluation {
+  id               String          @id @default(uuid())
+  periodId         String
+  period           AppraisalPeriod @relation(fields: [periodId], references: [id], onDelete: Cascade)
+  projectId        String
+  project          Project         @relation(fields: [projectId], references: [id])
+  shopName         String
+  revision         String?
+  qcReviewer       String? // initials, e.g. "TN"
+  drawingDate      DateTime?
+  estimateMinutes  Int             @default(0)
+  detailingMinutes Int             @default(0)
+  rubricVersionId  String
+  rubricVersion    RubricVersion   @relation(fields: [rubricVersionId], references: [id])
+  computedScore    Decimal         @db.Decimal(6, 4) // cached Σ weighted, out of level max
+  maxScore         Decimal         @db.Decimal(6, 4) // 0.90 Junior / 1.00 Senior at score time
+
+  createdById String?
+  createdBy   User?     @relation("EvalCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedById String?
+  updatedBy   User?     @relation("EvalUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime? // soft delete
+
+  scores EvaluationScore[]
+
+  @@index([periodId])
+  @@map("drawing_evaluations")
+}
+
+model EvaluationScore {
+  id                  String            @id @default(uuid())
+  drawingEvaluationId String
+  drawingEvaluation   DrawingEvaluation @relation(fields: [drawingEvaluationId], references: [id], onDelete: Cascade)
+  metricId            String
+  metric              Metric            @relation(fields: [metricId], references: [id])
+  rawValue            Decimal           @db.Decimal(12, 4) // count, or minutes-delayed for TIMELINE
+  weightage           Decimal           @db.Decimal(5, 4) // snapshotted
+  bandPercent         Decimal           @db.Decimal(5, 4) // cached
+  weightedPercent     Decimal           @db.Decimal(6, 4) // cached
+
+  @@unique([drawingEvaluationId, metricId])
+  @@map("evaluation_scores")
+}
+
+model SecondaryTrackEntry {
+  id          String          @id @default(uuid())
+  periodId    String
+  period      AppraisalPeriod @relation(fields: [periodId], references: [id], onDelete: Cascade)
+  metricId    String
+  metric      Metric          @relation(fields: [metricId], references: [id])
+  rawValue    Decimal         @db.Decimal(12, 4)
+  bandPercent Decimal         @db.Decimal(5, 4) // cached
+  note        String?
+  createdAt   DateTime        @default(now())
+
+  @@unique([periodId, metricId])
+  @@map("secondary_track_entries")
+}
+
+// ---------------------------------------------------------------------------
+// Timeline entries — daily time-tracking logged in-app by team members.
+// The 2026 history ships as static JSON in the web app; these are NEW entries
+// added through the UI and merged on top of that baseline in the dashboards.
+// ---------------------------------------------------------------------------
+
+model TimelineEntry {
+  id          String       @id @default(uuid())
+  team        TimelineTeam
+  date        DateTime     @db.Date
+  name        String
+  hours       Decimal      @db.Decimal(6, 3)
+  timeIn      String?
+  timeOut     String?
+  projects    String?
+  projectType String?
+  rev         String?
+  descOfWork  String?
+  // architecture-specific
+  stages      String?
+  typeOfWork  String?
+  notes       String?
+  // detailing-specific
+  client      String?
+  buildingNo  String?
+  level       String?
+  note        String?
+
+  // Optional link to a project stage — powers the actual-vs-estimate variance dashboard.
+  stageId     String?
+  stage       Stage?   @relation(fields: [stageId], references: [id], onDelete: SetNull)
+  // Optional link to a stage line item (a drawing/sheet) — the KRA. When set, the
+  // server forces stageId = lineItem.stageId so line-item actuals are a finer slice
+  // of the stage actual (never additive on top → no double counting).
+  lineItemId  String?
+  lineItem    StageLineItem? @relation(fields: [lineItemId], references: [id], onDelete: SetNull)
+  createdById String?
+  createdBy   User?    @relation("TimelineCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+
+  @@index([team, date])
+  @@index([stageId])
+  @@index([lineItemId])
+  @@map("timeline_entries")
+}
+
+// ---------------------------------------------------------------------------
+// Leave & Permission (4.8) — day-based leave (half-days allowed) + hourly permissions,
+// with a request → approve/reject workflow. Balances are computed against a configurable
+// entitlement (see leave.policy.ts).
+// ---------------------------------------------------------------------------
+
+model LeaveRequest {
+  id           String      @id @default(uuid())
+  employeeId   String
+  employee     Employee    @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  type         LeaveType
+  dayPart      LeaveDayPart @default(FULL)
+  startDate    DateTime    @db.Date
+  endDate      DateTime    @db.Date
+  // Number of leave days (supports half-days: 0.5). Zero for hourly PERMISSION rows.
+  days         Decimal     @default(0) @db.Decimal(5, 2)
+  // Hours of time-off for a PERMISSION row. Zero for day-based leave.
+  hours        Decimal     @default(0) @db.Decimal(5, 2)
+  reason       String?
+  status       LeaveStatus @default(PENDING)
+  reviewedById String?
+  reviewedBy   User?       @relation("LeaveReviewedBy", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt   DateTime?
+  decisionNote String?
+  createdById  String?
+  createdBy    User?       @relation("LeaveCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  @@index([employeeId, status])
+  @@map("leave_requests")
+}
+
+// ---------------------------------------------------------------------------
+// Feedback & performance records (4.6) — manager ↔ team-member, two-party sign-off,
+// permanent + timestamped (append-only audit via FeedbackEvent).
+// ---------------------------------------------------------------------------
+
+model FeedbackRecord {
+  id                 String          @id @default(uuid())
+  employeeId         String
+  employee           Employee        @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  managerId          String
+  manager            User            @relation("FeedbackManager", fields: [managerId], references: [id], onDelete: Restrict)
+  date               DateTime        @default(now())
+  topic              String
+  managerNotes       String
+  employeeResponse   String?
+  managerSignedAt    DateTime?
+  managerSignedName  String?
+  employeeSignedAt   DateTime?
+  employeeSignedName String?
+  createdById        String?
+  createdBy          User?           @relation("FeedbackCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+
+  events FeedbackEvent[]
+
+  @@index([employeeId])
+  @@map("feedback_records")
+}
+
+model FeedbackEvent {
+  id               String         @id @default(uuid())
+  feedbackRecordId String
+  feedbackRecord   FeedbackRecord @relation(fields: [feedbackRecordId], references: [id], onDelete: Cascade)
+  // CREATED | EDITED | MANAGER_SIGNED | EMPLOYEE_RESPONDED | EMPLOYEE_SIGNED
+  action           String
+  byUserId         String?
+  byUser           User?          @relation("FeedbackEventBy", fields: [byUserId], references: [id], onDelete: SetNull)
+  detail           String?
+  at               DateTime       @default(now())
+
+  @@index([feedbackRecordId])
+  @@map("feedback_events")
+}
+
+// ---------------------------------------------------------------------------
+// Employment & salary event log (4.9) — per-employee HR history. Salary fields are
+// surfaced only to administrators (enforced server-side).
+// ---------------------------------------------------------------------------
+
+model EmploymentEvent {
+  id            String              @id @default(uuid())
+  employeeId    String
+  employee      Employee            @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  type          EmploymentEventType
+  effectiveDate DateTime            @db.Date
+  // Salary amount for SALARY_REVISION (and similar); null otherwise.
+  amount        Decimal?            @db.Decimal(12, 2)
+  currency      String?             @default("INR")
+  title         String?
+  notes         String?
+  recordedById  String?
+  recordedBy    User?               @relation("EmploymentRecordedBy", fields: [recordedById], references: [id], onDelete: SetNull)
+  createdAt     DateTime            @default(now())
+
+  @@index([employeeId, effectiveDate])
+  @@map("employment_events")
+}
+
+// ---------------------------------------------------------------------------
+// Project stages & estimates (4.3) — ordered stages with an estimated-hours budget.
+// Timesheet entries optionally link to a stage to drive actual-vs-estimate variance (4.5).
+// ---------------------------------------------------------------------------
+
+model Stage {
+  id             String   @id @default(uuid())
+  projectId      String
+  project        Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  name           String
+  sequence       Int      @default(0)
+  estimatedHours Decimal  @default(0) @db.Decimal(8, 2)
+  createdAt      DateTime @default(now())
+
+  timelineEntries TimelineEntry[]
+  lineItems       StageLineItem[]
+
+  @@index([projectId, sequence])
+  @@map("stages")
+}
+
+// A drawing/sheet under a stage. estimatedHours is the GOAL; actual hours roll up
+// from linked TimelineEntry rows (the KRA). `floor` uses a non-null sentinel "-"
+// (= whole stage / no floor) so multi-floor generation is atomically idempotent
+// via @@unique([stageId, floor, name]).
+model StageLineItem {
+  id             String   @id @default(uuid())
+  stageId        String
+  stage          Stage    @relation(fields: [stageId], references: [id], onDelete: Cascade)
+  projectId      String // denormalized for project-level KRA queries
+  floor          String   @default("-")
+  name           String
+  sequence       Int      @default(0)
+  estimatedHours Decimal  @default(0) @db.Decimal(8, 2)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  timelineEntries TimelineEntry[]
+
+  @@unique([stageId, floor, name])
+  @@index([projectId])
+  @@index([stageId, sequence])
+  @@map("stage_line_items")
+}
+
+// ---------------------------------------------------------------------------
+// Sales pipeline (4.7) — leads/opportunities: New → Qualified → Quoted → Won/Lost.
+// ---------------------------------------------------------------------------
+
+model SalesOpportunity {
+  id                String     @id @default(uuid())
+  title             String
+  client            String?
+  contactName       String?
+  contactEmail      String?
+  estimatedValue    Decimal?   @db.Decimal(14, 2)
+  currency          String?    @default("INR")
+  stage             SalesStage @default(NEW)
+  ownerId           String?
+  owner             User?      @relation("SalesOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  expectedCloseDate DateTime?  @db.Date
+  wonAt             DateTime?
+  lostAt            DateTime?
+  lostReason        String?
+  notes             String?
+  // v3: richer pipeline imported from the architecture sales tracker.
+  reference          String?
+  leadName           String?
+  projectType        String?
+  statusNote         String?
+  closedValue        Decimal?  @db.Decimal(14, 2)
+  followUpForMeeting DateTime? @db.Date
+  meetingDate        DateTime? @db.Date
+  ndpDate            DateTime? @db.Date
+  proposalDate       DateTime? @db.Date
+  objectionDate      DateTime? @db.Date
+  followUpDate       DateTime? @db.Date
+  closingDate        DateTime? @db.Date
+  createdById       String?
+  createdBy         User?      @relation("SalesCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
+
+  @@index([stage])
+  @@map("sales_opportunities")
+}
+
+// ---------------------------------------------------------------------------
+// v3 — Team Operations Platform expansion (work sessions, payroll, goals, tasks,
+// upcoming projects, sales companies).
+// ---------------------------------------------------------------------------
+
+// Live clock-in / clock-out segments (multiple per day; a break = clock out then a new session).
+model WorkSession {
+  id          String    @id @default(uuid())
+  employeeId  String
+  employee    Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  date        DateTime  @db.Date
+  clockIn     DateTime
+  clockOut    DateTime?
+  note        String?
+  createdById String?
+  createdAt   DateTime  @default(now())
+
+  @@index([employeeId, date])
+  @@map("work_sessions")
+}
+
+// Per-employee current pay structure (monthly amounts) + bank details.
+model SalaryStructure {
+  id         String   @id @default(uuid())
+  employeeId String   @unique
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  basicDa    Decimal  @default(0) @db.Decimal(12, 2)
+  hra        Decimal  @default(0) @db.Decimal(12, 2)
+  conveyance Decimal  @default(0) @db.Decimal(12, 2)
+  medical    Decimal  @default(0) @db.Decimal(12, 2)
+  currency   String   @default("INR")
+  bankName   String?
+  branch     String?
+  ifsc       String?
+  accountNo  String?
+  updatedAt  DateTime @updatedAt
+
+  @@map("salary_structures")
+}
+
+// A computed monthly salary statement per employee.
+model SalaryStatement {
+  id             String   @id @default(uuid())
+  employeeId     String
+  employee       Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  year           Int
+  month          Int // 1..12
+  monthDays      Int      @default(24)
+  payDays        Decimal  @default(0) @db.Decimal(5, 2)
+  basicDa        Decimal  @default(0) @db.Decimal(12, 2)
+  hra            Decimal  @default(0) @db.Decimal(12, 2)
+  conveyance     Decimal  @default(0) @db.Decimal(12, 2)
+  medical        Decimal  @default(0) @db.Decimal(12, 2)
+  grossEarned    Decimal  @default(0) @db.Decimal(12, 2)
+  epf            Decimal  @default(0) @db.Decimal(12, 2)
+  esic           Decimal  @default(0) @db.Decimal(12, 2)
+  tds            Decimal  @default(0) @db.Decimal(12, 2)
+  pt             Decimal  @default(0) @db.Decimal(12, 2)
+  lwf            Decimal  @default(0) @db.Decimal(12, 2)
+  advance        Decimal  @default(0) @db.Decimal(12, 2)
+  totalDeduction Decimal  @default(0) @db.Decimal(12, 2)
+  netPay         Decimal  @default(0) @db.Decimal(12, 2)
+  note           String?
+  createdById    String?
+  createdAt      DateTime @default(now())
+
+  @@unique([employeeId, year, month])
+  @@map("salary_statements")
+}
+
+// Potential-client companies (sales prospecting list) + their follow-ups.
+model SalesCompany {
+  id          String    @id @default(uuid())
+  name        String
+  city        String?
+  contactName String?
+  email       String?
+  phone       String?
+  meetingType String?
+  meetingDate DateTime? @db.Date
+  comments    String?
+  createdById String?
+  createdAt   DateTime  @default(now())
+
+  followUps SalesCompanyFollowUp[]
+
+  @@map("sales_companies")
+}
+
+model SalesCompanyFollowUp {
+  id        String       @id @default(uuid())
+  companyId String
+  company   SalesCompany @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  at        DateTime?    @db.Date
+  note      String
+  createdAt DateTime     @default(now())
+
+  @@index([companyId])
+  @@map("sales_company_followups")
+}
+
+// Cascading goal: a manager (setById = User id) sets a goal for an employee.
+model Goal {
+  id            String     @id @default(uuid())
+  forEmployeeId String
+  forEmployee   Employee   @relation(fields: [forEmployeeId], references: [id], onDelete: Cascade)
+  setById       String?
+  title         String
+  description   String?
+  periodLabel   String?
+  targetHours   Decimal?   @db.Decimal(8, 2)
+  projectId     String?
+  stageId       String?
+  dueDate       DateTime?  @db.Date
+  status        GoalStatus @default(ON_TRACK)
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  @@index([forEmployeeId])
+  @@map("goals")
+}
+
+// Forthcoming projects + collaborative idea inputs from the team.
+model UpcomingProject {
+  id          String   @id @default(uuid())
+  title       String
+  description String?
+  status      String   @default("PLANNING")
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  ideas ProjectIdea[]
+
+  @@map("upcoming_projects")
+}
+
+model ProjectIdea {
+  id                String          @id @default(uuid())
+  upcomingProjectId String
+  upcomingProject   UpcomingProject @relation(fields: [upcomingProjectId], references: [id], onDelete: Cascade)
+  byUserId          String?
+  byName            String?
+  content           String
+  createdAt         DateTime        @default(now())
+
+  @@index([upcomingProjectId])
+  @@map("project_ideas")
+}
+
+// Assignable tasks (resource allocation + per-task planned vs actual hours).
+model Task {
+  id                 String     @id @default(uuid())
+  projectId          String
+  project            Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  stageId            String?
+  title              String
+  description        String?
+  assigneeEmployeeId String?
+  assignee           Employee?  @relation(fields: [assigneeEmployeeId], references: [id], onDelete: SetNull)
+  estimatedHours     Decimal    @default(0) @db.Decimal(8, 2)
+  actualHours        Decimal    @default(0) @db.Decimal(8, 2)
+  status             TaskStatus @default(TODO)
+  dueDate            DateTime?  @db.Date
+  createdById        String?
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
+
+  @@index([projectId])
+  @@index([assigneeEmployeeId])
+  @@map("tasks")
+}
+
+// Audit of sign-in attempts (username + password login): one row per attempt. `verified` is true for
+// a successful sign-in, false for a failed attempt against a real account. role/email/displayName are
+// denormalized snapshots captured at the time of the attempt.
+model LoginEvent {
+  id          String   @id @default(uuid())
+  userId      String?
+  role        Role
+  email       String?
+  displayName String?
+  ip          String?
+  verified    Boolean  @default(false)
+  at          DateTime @default(now())
+
+  @@index([at])
+  @@map("login_events")
+}
+
+// Company holiday calendar — admin-editable per year (e.g. swap a public holiday that falls on a weekend).
+model Holiday {
+  id          String   @id @default(uuid())
+  date        DateTime @db.Date
+  name        String
+  year        Int
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  @@index([year])
+  @@map("holidays")
+}
+
+// ---------------------------------------------------------------------------
+// Billing Tracker (mirrors the studio's "Project Billing Tracker" workbook).
+// ---------------------------------------------------------------------------
+enum BillingCurrency {
+  INR
+  USD
+}
+
+enum BillingPaymentStatus {
+  NOT_INVOICED
+  INVOICED
+  RECEIVED
+}
+
+enum BillingInvoiceType {
+  PROFORMA // a pro-forma / advance request (PI-xxx)
+  TAX      // a GST tax invoice (INV-xxx)
+}
+
+model BillingProject {
+  id          String          @id @default(uuid())
+  sno         Int
+  name        String
+  client      String?
+  location    String?
+  projectType String?
+  currency    BillingCurrency @default(INR)
+  status      String          @default("Active")
+  gstin       String? // recipient GSTIN/UIN
+  notes       String?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  invoices BillingInvoice[]
+
+  @@index([sno])
+  @@map("billing_projects")
+}
+
+model BillingInvoice {
+  id               String              @id @default(uuid())
+  projectId        String
+  project          BillingProject      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  stageNo          Int
+  stageDescription String
+  invoiceNumber    String?
+  invoiceType      BillingInvoiceType?
+  invoiceDate      DateTime?           @db.Date
+  currency         BillingCurrency     @default(INR)
+  amountBilled     Decimal             @default(0) @db.Decimal(14, 2)
+  amountReceived   Decimal             @default(0) @db.Decimal(14, 2)
+  receivedOn       DateTime?           @db.Date
+  taxPercent       Decimal             @default(18) @db.Decimal(5, 2)
+  interState       Boolean             @default(true) // IGST when true; CGST+SGST split when false
+  dollarRateWhileReceived Decimal?     @db.Decimal(10, 4)
+  dollarRateXe     Decimal?            @db.Decimal(10, 4)
+  paymentStatus    BillingPaymentStatus @default(NOT_INVOICED)
+  notes            String?
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+
+  @@index([projectId, stageNo])
+  @@map("billing_invoices")
+}
+
+// ---------------------------------------------------------------------------
+// ASKER team appraisal — a manager rates a team member 1–5 on Attitude, Skills,
+// Knowledge, Execution, Results; the grade (A / B Performance / B Commitment / C)
+// is computed by @detailer/scoring gradeAsker(). Confidential, like Feedback.
+// ---------------------------------------------------------------------------
+enum AskerGrade {
+  A
+  B_PERFORMANCE
+  B_COMMITMENT
+  C
+}
+
+model AskerReview {
+  id          String     @id @default(uuid())
+  employeeId  String
+  employee    Employee   @relation("AskerSubject", fields: [employeeId], references: [id], onDelete: Cascade)
+  managerId   String
+  manager     User       @relation("AskerManager", fields: [managerId], references: [id], onDelete: Restrict)
+  department  String?
+  periodLabel String?
+  reviewDate  DateTime   @default(now())
+  attitude    Float
+  skills      Float
+  knowledge   Float
+  execution   Float
+  results     Float
+  total       Float
+  grade       AskerGrade
+  notes       String?
+  // Per-parameter feedback ("feedback under each ASKER cell"), linked to the employee + period.
+  attitudeNote  String?
+  skillsNote    String?
+  knowledgeNote String?
+  executionNote String?
+  resultsNote   String?
+  createdById String?
+  createdBy   User?      @relation("AskerCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  subScores AskerSubScore[]
+
+  @@index([employeeId])
+  @@map("asker_reviews")
+}
+
+model AskerSubScore {
+  id        String      @id @default(uuid())
+  reviewId  String
+  review    AskerReview @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  parameter String // attitude | skills | knowledge | execution | results
+  label     String
+  score     Float
+
+  @@index([reviewId])
+  @@map("asker_sub_scores")
+}
+
+// Client names that count as BILLABLE work in the timesheet reports (everything else = internal).
+// Admin-managed; the reporting screen classifies each entry by whether its client is in this list.
+model BillableClient {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  createdAt DateTime @default(now())
+
+  @@map("billable_clients")
+}

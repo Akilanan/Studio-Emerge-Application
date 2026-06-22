@@ -1,0 +1,67 @@
+# ============================================================
+#  Render Blueprint — deploys BOTH halves of Studio OpsHub:
+#    • detailer-api  — NestJS API as a Docker web service  → api.dhanvanth.dpdns.org
+#    • detailer-web  — React/Vite build as a Static Site   → dhanvanth.dpdns.org
+#  Database is external Supabase Postgres (paste DATABASE_URL + DIRECT_URL as secrets).
+#
+#  Use: Render Dashboard → New → Blueprint → connect this repo, then set the `sync:false`
+#  secrets in the dashboard. After the first deploy, add the custom domains in each service's
+#  settings and create the DNS records Render shows you at the dpdns.org control panel:
+#    • CNAME  api.dhanvanth.dpdns.org  → <detailer-api>.onrender.com
+#    • apex   dhanvanth.dpdns.org      → ALIAS/ANAME (or A records) Render lists for the static site
+#                                         (apex CNAME is usually not allowed; if dpdns can't do apex
+#                                          ALIAS/A, use www.dhanvanth.dpdns.org as a CNAME + apex redirect)
+# ============================================================
+services:
+  - type: web
+    name: detailer-api
+    runtime: docker
+    plan: free
+    region: singapore            # closest free region to India; change if you prefer
+    dockerfilePath: ./apps/api/Dockerfile
+    dockerContext: .             # build context = repo root (the Dockerfile needs the workspace)
+    # Migrate, then seed the bootstrap admin (idempotent — only sets the password if absent;
+    # SEED_DEMO=false seeds ONLY admin + metrics + rubric, no demo employees/appraisal), then start.
+    dockerCommand: sh -c "npx prisma migrate deploy && npx prisma db seed && node dist/main.js"
+    healthCheckPath: /api/v1/health
+    autoDeploy: true
+    envVars:
+      # Paste from Supabase (Connect → Prisma) as SECRETS.
+      #   DATABASE_URL = pooled connection (port 6543, ?pgbouncer=true) — used at runtime.
+      #   DIRECT_URL   = direct connection (port 5432) — Prisma uses it for `migrate deploy`.
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true       # Render generates a strong secret automatically
+      - key: JWT_EXPIRES_IN
+        value: "12h"
+      - key: CORS_ORIGIN
+        value: "https://dhanvanth.dpdns.org"
+      # Bootstrap admin — set BOTH as SECRETS in the Render dashboard before the first deploy.
+      # The seed refuses to run with a missing/weak password (no admin12345 fallback).
+      - key: SEED_ADMIN_USERNAME
+        sync: false
+      - key: SEED_ADMIN_PASSWORD
+        sync: false
+      - key: SEED_DEMO
+        value: "false"            # production: skip demo employees/appraisal data
+      # PORT and NODE_ENV are provided by Render / the Dockerfile — do not set PORT here.
+
+  - type: web
+    name: detailer-web
+    runtime: static
+    # Build scoring first (web depends on the @detailer/scoring workspace), then the web bundle.
+    # VITE_API_BASE_URL must be present at BUILD time — Vite inlines import.meta.env into the bundle.
+    buildCommand: npm ci && npm run build -w @detailer/scoring && VITE_API_BASE_URL=https://api.dhanvanth.dpdns.org/api/v1 npm run build -w @detailer/web
+    staticPublishPath: apps/web/dist
+    autoDeploy: true
+    envVars:
+      - key: VITE_API_BASE_URL
+        value: https://api.dhanvanth.dpdns.org/api/v1
+    routes:
+      # SPA fallback so client-side routes (e.g. /clock, /users) resolve to index.html.
+      - type: rewrite
+        source: /*
+        destination: /index.html

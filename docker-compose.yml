@@ -1,0 +1,51 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-detailer}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-detailer}
+      POSTGRES_DB: ${POSTGRES_DB:-detailer}
+    ports:
+      - '${DB_PORT:-5432}:5432'
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-detailer}']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-detailer}:${POSTGRES_PASSWORD:-detailer}@db:5432/${POSTGRES_DB:-detailer}?schema=public
+      # Required — no weak defaults. Set these in a root .env (see .env.example) before `docker compose up`.
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env (>=16 chars; e.g. openssl rand -base64 24)}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-12h}
+      PORT: '3000'
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:8080}
+      SEED_ADMIN_USERNAME: ${SEED_ADMIN_USERNAME:-admin}
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:?set SEED_ADMIN_PASSWORD in .env (>=8 chars)}
+      SEED_DEMO: ${SEED_DEMO:-true}
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - '${API_PORT:-3000}:3000'
+    # Apply migrations, seed (idempotent), then start.
+    command: sh -c "npx prisma migrate deploy && npx prisma db seed && node dist/main.js"
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    depends_on:
+      - api
+    ports:
+      - '${WEB_PORT:-8080}:80'
+
+volumes:
+  pgdata:
