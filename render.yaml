@@ -14,7 +14,7 @@
 # ============================================================
 services:
   - type: web
-    name: detailer-api
+    name: studio-opshub-api
     runtime: docker
     plan: free
     region: singapore            # closest free region to India; change if you prefer
@@ -26,9 +26,9 @@ services:
     healthCheckPath: /api/v1/health
     autoDeploy: true
     envVars:
-      # Paste from Supabase (Connect → Prisma) as SECRETS.
-      #   DATABASE_URL = pooled connection (port 6543, ?pgbouncer=true) — used at runtime.
-      #   DIRECT_URL   = direct connection (port 5432) — Prisma uses it for `migrate deploy`.
+      # Paste from Neon (Dashboard → Connect) as SECRETS.
+      #   DATABASE_URL = POOLED connection (host ...-pooler...; append ?pgbouncer=true) — used at runtime.
+      #   DIRECT_URL   = DIRECT connection (non-pooler host) — Prisma uses it for `migrate deploy`.
       - key: DATABASE_URL
         sync: false
       - key: DIRECT_URL
@@ -38,7 +38,7 @@ services:
       - key: JWT_EXPIRES_IN
         value: "12h"
       - key: CORS_ORIGIN
-        value: "https://dhanvanth.dpdns.org"
+        value: "https://studio-opshub-web.onrender.com"
       # Bootstrap admin — set BOTH as SECRETS in the Render dashboard before the first deploy.
       # The seed refuses to run with a missing/weak password (no admin12345 fallback).
       - key: SEED_ADMIN_USERNAME
@@ -50,16 +50,16 @@ services:
       # PORT and NODE_ENV are provided by Render / the Dockerfile — do not set PORT here.
 
   - type: web
-    name: detailer-web
+    name: studio-opshub-web
     runtime: static
     # Build scoring first (web depends on the @detailer/scoring workspace), then the web bundle.
     # VITE_API_BASE_URL must be present at BUILD time — Vite inlines import.meta.env into the bundle.
-    buildCommand: npm ci && npm run build -w @detailer/scoring && VITE_API_BASE_URL=https://api.dhanvanth.dpdns.org/api/v1 npm run build -w @detailer/web
+    buildCommand: npm ci && npm run build -w @detailer/scoring && VITE_API_BASE_URL=https://studio-opshub-api.onrender.com/api/v1 npm run build -w @detailer/web
     staticPublishPath: apps/web/dist
     autoDeploy: true
     envVars:
       - key: VITE_API_BASE_URL
-        value: https://api.dhanvanth.dpdns.org/api/v1
+        value: https://studio-opshub-api.onrender.com/api/v1
     routes:
       # SPA fallback so client-side routes (e.g. /clock, /users) resolve to index.html.
       - type: rewrite
