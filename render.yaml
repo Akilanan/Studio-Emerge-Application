@@ -20,9 +20,10 @@ services:
     region: virginia            # co-located with the Neon US-East DB
     dockerfilePath: ./apps/api/Dockerfile
     dockerContext: .             # build context = repo root (the Dockerfile needs the workspace)
-    # Migrate, then seed the bootstrap admin (idempotent — only sets the password if absent;
-    # SEED_DEMO=false seeds ONLY admin + metrics + rubric, no demo employees/appraisal), then start.
-    dockerCommand: sh -c "npx prisma migrate deploy && npx prisma db seed && node dist/main.js"
+    # Start command (migrate → seed admin → run) is the Dockerfile's CMD — exec-form, runs reliably.
+    # We intentionally do NOT set dockerCommand here: Render mis-quotes a multi-statement shell string
+    # (the `&&` chain) and tries to exec the whole line as one binary → exit 127. The Dockerfile CMD
+    # already does `sh -c "prisma migrate deploy && prisma db seed && node dist/main.js"` correctly.
     healthCheckPath: /api/v1/health
     autoDeploy: true
     envVars:
