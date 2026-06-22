@@ -17,7 +17,7 @@ services:
     name: studio-opshub-api
     runtime: docker
     plan: free
-    region: singapore            # closest free region to India; change if you prefer
+    region: virginia            # co-located with the Neon US-East DB
     dockerfilePath: ./apps/api/Dockerfile
     dockerContext: .             # build context = repo root (the Dockerfile needs the workspace)
     # Migrate, then seed the bootstrap admin (idempotent — only sets the password if absent;
