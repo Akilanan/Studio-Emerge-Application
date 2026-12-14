@@ -1,10 +1,10 @@
 # DOMAIN_SPEC — Detailer Performance & Appraisal Tracker
 
-> **Public portfolio note:** This document describes the scoring engine and a configurable sample rubric. The employer workbook, original employee sheets, and employee-level records are not included. Verify permission before publishing employer-specific rubric details. This document is not a copy of the source workbook.
+> **Public portfolio note:** This document contains a configurable scoring model based on an employer-provided reference rubric. The workbook and employee-level records are not included. Confirm with the employer that the rubric bands, weights, and formulas may be published before sharing this repository as a portfolio sample.
 
 ---
 
-## 1. Rubric bands (verified from the `Description` sheet)
+## 1. Example rubric bands
 
 Bands are **inclusive** on both ends. Input is either a **COUNT** (integer issues/discussions) or **HOURS** (hours delayed).
 
@@ -36,7 +36,7 @@ Bands are **inclusive** on both ends. Input is either a **COUNT** (integer issue
 | 3   | ∞   | 0.00 |
 
 ### D — `TIMELINE` — input = HOURS delayed = `max(0, detailing_minutes − estimate_minutes) / 60`
-The `Description` sheet stores these bounds as **Excel day-fractions** (`6.94e-4` day = 1 min, `0.08333` day = 2 h, …).
+The `Description` sheet stores these bounds as **spreadsheet day-fractions** (`6.94e-4` day = 1 min, `0.08333` day = 2 h, …).
 Re-expressed in hours, with minute granularity, the boundaries are:
 | condition (hours delayed `h`) | percent |
 |---|--------:|
@@ -58,7 +58,7 @@ Re-expressed in hours, with minute granularity, the boundaries are:
 
 ---
 
-## 2. KRA weightings by detailer level (verified)
+## 2. Example role-based KRA weightings
 
 ### Junior — per shop drawing (Σ weight = 0.90)
 | KRA           | rubric | weight |
@@ -81,10 +81,9 @@ Re-expressed in hours, with minute granularity, the boundaries are:
 
 ---
 
-## 3. Rollup (verified from the actual cell formulas — NOTE: differs slightly from Build Prompt §4.3)
+## 3. Period and annual rollup
 
-The Build Prompt described `drawings → period → MONTH → year`. The **actual sheet skips an explicit month
-average** and averages period values directly into the year. We reproduce the **sheet**:
+The demonstration uses a configurable role-specific rollup. It averages drawing scores into 15-day periods, then averages non-empty periods into a yearly score:
 
 ```
 drawingScore           = Σ(band% × weight)                         (per shop drawing)
@@ -115,32 +114,28 @@ yearlyShopAverage      = mean(periodShopAverage over all non-empty periods)   # 
 
 ---
 
-## 4. Regression fixtures (cached values lifted directly from the workbook)
+## 4. Synthetic regression fixtures
 
-These MUST pass in `packages/scoring` unit tests.
+The test suite uses deterministic synthetic inputs to exercise each band and role formula. These examples are generated for this public documentation; they do not reproduce employee appraisals.
 
-### Junior drawing scores (synthetic fixture)
-| QC1 | QC2 | Pres | Timeline h | expected drawingScore |
-|----:|----:|-----:|-----------:|----------------------:|
-| 0   | 0   | 0    | 0          | 0.90 |
-| 15  | 4   | 49   | 0          | 0.32 |
-| 15  | 3   | 18   | 0          | 0.33 |
-| 13  | 0   | 15   | 0          | 0.54 |
-| 9   | 0   | 15   | 0          | 0.65 |
+### Junior drawing examples
 
-- period "Apr 01–15" average (two perfect drawings) = **0.90**
-- period "Apr 16–30" average = mean(0.32, 0.33, 0.54, 0.65) = **0.46**
-- `yearlyShop` = mean(0.90, 0.46) = **0.68**;  RFI absent ⇒ `yearlyTotal` = **0.68**
+| QC1 | QC2 | Presentation | Timeline delayed (h) | Expected drawing score |
+|----:|----:|-------------:|---------------------:|------------------------:|
+| 0 | 0 | 0 | 0 | 0.90 |
+| 1 | 1 | 3 | 1.5 | 0.66 |
+| 6 | 2 | 7 | 3 | 0.52 |
+| 11 | 3 | 12 | 5 | 0.28 |
+| 21 | 4 | 21 | 9 | 0.00 |
 
-### Senior drawing score (synthetic fixture)
-| ExtErr | RFI_NC | Timeline h | expected drawingScore |
-|-------:|-------:|-----------:|----------------------:|
-| 0      | 0      | 0          | 1.00 |
+For a sample annual rollup with period averages of 0.90 and 0.66, the mean shop score is 0.78. With no RFI entries, the sample total remains 0.78.
 
-- Error Discussion: 1 discussion in period ⇒ 100%.
-- Synthetic example (shopAvg 0.90, ED 1.0): `0.90×0.8 + 1.0×0.1` = **0.82**.
+### Senior drawing example
 
-### Band boundary cases (must each be asserted)
+An all-zero synthetic input with no delay produces a drawing score of 1.00 under the example bands. One synthetic error-discussion entry maps to a 1.00 discussion score. With a sample shop average of 0.90, the example annual formula yields `0.90 × 0.80 + 1.00 × 0.10 = 0.82`.
+
+### Band boundary cases
+
 - COUNT/A: 0→1.0, 1→0.8, 5→0.8, 6→0.6, 10→0.6, 11→0.4, 15→0.4, 16→0.2, 20→0.2, 21→0.0, 999→0.0
 - COUNT/C: 0→1.0, 1→0.5, 2→0.5, 3→0.0
 - COUNT/B: 0→1.0, 2→0.8, 4→0.6, 6→0.4, 8→0.2, 9→0.0
@@ -148,7 +143,6 @@ These MUST pass in `packages/scoring` unit tests.
 - ERROR_DISCUSSION: 0→0.0, 1→1.0, 5→1.0
 
 ---
-
 ## 5. Synthetic seed entities
 
 - **Employees:** Demo Architect 01–05 and Demo Detailer 01–05.
