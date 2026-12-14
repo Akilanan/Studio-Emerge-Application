@@ -25,3 +25,10 @@ Detailer Scorecard App.html
 # Manually-applied data seed fixtures — contain REAL employee bank/salary, client contacts, and project data.
 # Not referenced by code (seed.ts is the tracked seed). Keep these local-only; never commit.
 apps/api/prisma/seed-*.sql
+
+# Other raw employer exports — keep source spreadsheets and timesheets local-only.
+*.xls
+*.xlsm
+*.csv
+*.tsv
+data/private/
