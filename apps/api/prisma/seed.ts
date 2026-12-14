@@ -142,7 +142,7 @@ async function main() {
     // 4) Projects
     const projectDefs = [
       { code: 'TASMAN-E', name: 'Sample Project A' },
-      { code: 'GLEN', name: 'Sample Project B' },
+      { code: 'sample_project_b', name: 'Sample Project B' },
       { code: 'Sample Project C', name: 'Sample Project C' },
       { code: '850-TURK', name: 'Sample Project D' },
       { code: 'RNH', name: 'RNH' }, // Architecture project
@@ -161,12 +161,12 @@ async function main() {
     const employeeDefs = [
       { code: 'EMP-DEMO-DETAILER-03', fullName: 'Demo Detailer 03', level: DetailerLevel.JUNIOR },
       { code: 'EMP-DEMO-DETAILER-01', fullName: 'Demo Detailer 01', level: DetailerLevel.SENIOR },
-      { code: 'EMP-JANAGAN', fullName: 'Demo Detailer 02', level: DetailerLevel.SENIOR },
+      { code: 'EMP-demo_detailer_02', fullName: 'Demo Detailer 02', level: DetailerLevel.SENIOR },
       // Architecture department
-      { code: 'EMP-VIKASINI', fullName: 'Demo Architect 03', level: DetailerLevel.JUNIOR_ARCHITECT },
-      { code: 'EMP-CHANDRU', fullName: 'Demo Architect 02', level: DetailerLevel.JUNIOR_ARCHITECT },
+      { code: 'EMP-demo_architect_03', fullName: 'Demo Architect 03', level: DetailerLevel.JUNIOR_ARCHITECT },
+      { code: 'EMP-demo_architect_02', fullName: 'Demo Architect 02', level: DetailerLevel.JUNIOR_ARCHITECT },
       { code: 'EMP-NITHYA', fullName: 'Nithya', level: DetailerLevel.JUNIOR_ARCHITECT },
-      { code: 'EMP-ANUSUBHA', fullName: 'Demo Architect 04', level: DetailerLevel.SENIOR_ARCHITECT },
+      { code: 'EMP-demo_architect_04', fullName: 'Demo Architect 04', level: DetailerLevel.SENIOR_ARCHITECT },
     ];
     const employees: Record<string, string> = {};
     for (const e of employeeDefs) {
@@ -178,15 +178,15 @@ async function main() {
       employees[e.code] = emp.id;
     }
 
-    // 6) Sample appraisal data for Vasuki (fiscal 2026, April) — reproduces the verified 0.68 yearly.
+    // 6) Sample appraisal data for demo_detailer_03 (fiscal 2026, April) — reproduces the verified 0.68 yearly.
     await seedVasuki2026(versionId, metricId, projects, employees['EMP-DEMO-DETAILER-03']!, admin.id);
     await seedTinesh2026(versionId, metricId, projects, employees['EMP-DEMO-DETAILER-01']!, admin.id);
 
     // Architecture sample data (verified vs the Architecture workbook: drawings score 0.56 / 0.74).
-    await seedArchitect(versionId, metricId, projects, employees['EMP-VIKASINI']!, DetailerLevel.JUNIOR_ARCHITECT, admin.id, 2);
-    await seedArchitect(versionId, metricId, projects, employees['EMP-CHANDRU']!, DetailerLevel.JUNIOR_ARCHITECT, admin.id, 2);
+    await seedArchitect(versionId, metricId, projects, employees['EMP-demo_architect_03']!, DetailerLevel.JUNIOR_ARCHITECT, admin.id, 2);
+    await seedArchitect(versionId, metricId, projects, employees['EMP-demo_architect_02']!, DetailerLevel.JUNIOR_ARCHITECT, admin.id, 2);
     await seedArchitect(versionId, metricId, projects, employees['EMP-NITHYA']!, DetailerLevel.JUNIOR_ARCHITECT, admin.id, 1);
-    await seedArchitect(versionId, metricId, projects, employees['EMP-ANUSUBHA']!, DetailerLevel.SENIOR_ARCHITECT, admin.id, 2);
+    await seedArchitect(versionId, metricId, projects, employees['EMP-demo_architect_04']!, DetailerLevel.SENIOR_ARCHITECT, admin.id, 2);
   }
 
   console.log('Seed complete.');
@@ -296,12 +296,12 @@ async function seedVasuki2026(
     }, userId);
   }
 
-  // Period 2 — the verified Glen fixtures -> 0.32, 0.33, 0.54, 0.65 (avg 0.46).
+  // Period 2 — the verified sample_project_b fixtures -> 0.32, 0.33, 0.54, 0.65 (avg 0.46).
   const p2specs: DrawSpec[] = [
-    { project: 'GLEN', shopName: 'Top of Mat Foundation - Seg 1', revision: 'R0', date: '2026-04-20', estimateMinutes: 120, detailingMinutes: 120, counts: { QC1: 15, QC2: 4, PRESENTATION: 49 } },
-    { project: 'GLEN', shopName: 'Bottom of Mat Foundation - Seg 1', revision: 'R0', date: '2026-04-20', estimateMinutes: 120, detailingMinutes: 120, counts: { QC1: 15, QC2: 3, PRESENTATION: 18 } },
-    { project: 'GLEN', shopName: 'Top of Mat Foundation - Seg 8', revision: 'R0', date: '2026-04-22', estimateMinutes: 120, detailingMinutes: 120, counts: { QC1: 13, QC2: 0, PRESENTATION: 15 } },
-    { project: 'GLEN', shopName: 'Bottom of Mat Foundation - Seg 8', revision: 'R0', date: '2026-04-22', estimateMinutes: 120, detailingMinutes: 120, counts: { QC1: 9, QC2: 0, PRESENTATION: 15 } },
+    { project: 'sample_project_b', shopName: 'Top of Mat Foundation - Seg 1', revision: 'R0', date: '2026-04-20', estimateMinutes: 120, detailingMinutes: 120, counts: { QC1: 15, QC2: 4, PRESENTATION: 49 } },
+    { project: 'sample_project_b', shopName: 'Bottom of Mat Foundation - Seg 1', revision: 'R0', date: '2026-04-20', estimateMinutes: 120, detailingMinutes: 120, counts: { QC1: 15, QC2: 3, PRESENTATION: 18 } },
+    { project: 'sample_project_b', shopName: 'Top of Mat Foundation - Seg 8', revision: 'R0', date: '2026-04-22', estimateMinutes: 120, detailingMinutes: 120, counts: { QC1: 13, QC2: 0, PRESENTATION: 15 } },
+    { project: 'sample_project_b', shopName: 'Bottom of Mat Foundation - Seg 8', revision: 'R0', date: '2026-04-22', estimateMinutes: 120, detailingMinutes: 120, counts: { QC1: 9, QC2: 0, PRESENTATION: 15 } },
   ];
   for (const spec of p2specs) {
     await addDrawing(p2.id, DetailerLevel.JUNIOR, versionId, metricId, projects[spec.project]!, spec, userId);
