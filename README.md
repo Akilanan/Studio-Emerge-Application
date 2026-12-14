@@ -1,5 +1,7 @@
 # Detailer Performance & Appraisal Tracker
 
+[![CI](https://github.com/Akilanan/Studio-Emerge-Application/actions/workflows/ci.yml/badge.svg)](https://github.com/Akilanan/Studio-Emerge-Application/actions/workflows/ci.yml)
+
 A web app that replaces the manual **STOP Meeting / Detailing** Excel workbook used to appraise detailers
 (engineers who produce construction shop drawings). Reviewers log a shop-drawing evaluation in seconds; the
 app auto-computes every band %, weighted score, and the 15-day → yearly rollup using a **versioned rubric**,
@@ -57,11 +59,12 @@ On first boot only a single **bootstrap admin** is seeded so you can sign in and
 
 | User ID | Password | Access |
 |---------|----------|--------|
-| `admin` | `admin12345` (default) | Everything + user/employee management |
+| `admin` (default username) | Set `SEED_ADMIN_PASSWORD` before first seed | Everything + user/employee management |
 
-> Override the bootstrap admin with `SEED_ADMIN_USERNAME` / `SEED_ADMIN_PASSWORD` (and optional
-> `SEED_ADMIN_EMAIL`) before first boot, **or** change the password in-app from the avatar menu →
-> *Change password* right after signing in.
+> **There is no default bootstrap password.** The first seed fails unless `SEED_ADMIN_PASSWORD` is
+> explicitly set to a unique value of at least 8 characters. Set it in your local `.env` or your
+> hosting provider's secret manager; do not commit the real value. The seed never resets an existing
+> password. After first sign-in, change it in-app from the avatar menu → *Change password*.
 >
 > Roles: **Admin** (full + user/employee management), **Senior** (edit the four areas), **Junior** (read-only).
 > Permissions are enforced server-side (NestJS `RolesGuard` → 403) and reflected in the UI (hidden nav +
