@@ -1,9 +1,6 @@
 # DOMAIN_SPEC — Detailer Performance & Appraisal Tracker
 
-> **Status:** Verified against the source workbook `Copy of STOP Meeting Template for Detailing.xlsx`
-> (sheets: `Description`, `Junior Detailer-Vasuki`, `Senior Detailer-Tinesh`, `Senior Detailer-Janagan`).
-> This file is the **single source of truth** for the scoring engine. Where the original Build Prompt and
-> the actual spreadsheet differ, **the spreadsheet wins** and the difference is called out below.
+> **Public portfolio note:** This document describes the scoring engine and a configurable sample rubric. The employer workbook, original employee sheets, and employee-level records are not included. Verify permission before publishing employer-specific rubric details. This document is not a copy of the source workbook.
 
 ---
 
@@ -122,7 +119,7 @@ yearlyShopAverage      = mean(periodShopAverage over all non-empty periods)   # 
 
 These MUST pass in `packages/scoring` unit tests.
 
-### Junior drawing scores (Vasuki 2026, period "Apr 16–30")
+### Junior drawing scores (synthetic fixture)
 | QC1 | QC2 | Pres | Timeline h | expected drawingScore |
 |----:|----:|-----:|-----------:|----------------------:|
 | 0   | 0   | 0    | 0          | 0.90 |
@@ -135,13 +132,13 @@ These MUST pass in `packages/scoring` unit tests.
 - period "Apr 16–30" average = mean(0.32, 0.33, 0.54, 0.65) = **0.46**
 - `yearlyShop` = mean(0.90, 0.46) = **0.68**;  RFI absent ⇒ `yearlyTotal` = **0.68**
 
-### Senior drawing score (Tinesh 2026, all-zero counts, on-time)
+### Senior drawing score (synthetic fixture)
 | ExtErr | RFI_NC | Timeline h | expected drawingScore |
 |-------:|-------:|-----------:|----------------------:|
 | 0      | 0      | 0          | 1.00 |
 
 - Error Discussion: 1 discussion in period ⇒ 100%.
-- Example yearly (shopAvg 0.99318, ED 1.0): `0.99318×0.8 + 1.0×0.1` = **0.89454** (matches cell `R1`).
+- Synthetic example (shopAvg 0.90, ED 1.0): `0.90×0.8 + 1.0×0.1` = **0.82**.
 
 ### Band boundary cases (must each be asserted)
 - COUNT/A: 0→1.0, 1→0.8, 5→0.8, 6→0.6, 10→0.6, 11→0.4, 15→0.4, 16→0.2, 20→0.2, 21→0.0, 999→0.0
@@ -152,11 +149,13 @@ These MUST pass in `packages/scoring` unit tests.
 
 ---
 
-## 5. Seed entities (from the workbook)
-- **Employees:** Vasuki (JUNIOR), Tinesh (SENIOR), Janagan (SENIOR).
-- **Projects:** Tasman East, Glen, DLAHP, 850 Turk.
+## 5. Synthetic seed entities
+
+- **Employees:** Demo Architect 01–05 and Demo Detailer 01–05.
+- **Projects:** Sample Project A–D.
+- **Clients:** Demo Client A–E and Internal Demo.
 - **Fiscal year:** April → March. Two 15-day periods/month ⇒ `period_index` 1..24.
   - index 1 = Apr 01–15, 2 = Apr 16–30, 3 = May 01–15, … 23 = Mar 01–15, 24 = Mar 16–31.
-- **Core values (display tags only):** Attitude, Win-Win-Win, Ownership, Proactiveness, Integrity.
-- **Reviewer initials seen:** TN.
-- **Revisions seen:** R0, R1, R2, R3, R6, R7.
+- **Reviewer identity:** synthetic demo account only.
+
+All names and labels in the public demo are fictitious. Do not add real employee names, customer/client details, work descriptions, or internal performance records.
