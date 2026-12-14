@@ -83,37 +83,22 @@ Re-expressed in hours, with minute granularity, the boundaries are:
 
 ## 3. Period and annual rollup
 
-The demonstration uses a configurable role-specific rollup. It averages drawing scores into 15-day periods, then averages non-empty periods into a yearly score:
+The demonstration separates raw inputs, 15-day period aggregates, and annual outputs:
 
 ```
-drawingScore           = Σ(band% × weight)                         (per shop drawing)
-periodShopAverage      = mean(drawingScore for drawings in the 15-day window)
-yearlyShopAverage      = mean(periodShopAverage over all non-empty periods)   # Excel AVERAGE skips blanks
+drawingScore          = Σ(band% × weight)                         (per shop drawing)
+periodShopAverage     = mean(drawingScore for drawings in a 15-day window)
+yearlyShopAverage     = mean(periodShopAverage over non-empty periods)
 ```
 
-- **Junior** (verified `=B2+D2`, `B2=AVERAGE(B4:C27)`):
-  - `yearlyShop` ∈ [0, 0.90] (mean of period averages; each already out of 0.90)
-  - `rfiPeriod`  = mean(band%B of RFI entries in that period) ∈ [0,1]
-  - `yearlyRfi`  = mean(rfiPeriod over non-empty periods) ∈ [0,1]
-  - **`yearlyTotal = yearlyShop + yearlyRfi × 0.10`** ∈ [0, 1.00]  *(the "+D2", which is RFI scaled to /10%)*
+The sample configuration demonstrates role-specific annual formulas:
 
-- **Senior** (verified `=C27*0.8 + F27*0.1`, `C27=average(C3:D26)`, `F27=AVERAGE(F3:F26)`):
-  - `yearlyShop` ∈ [0, 1.00] (mean of period averages; each already out of 1.00)
-  - `edPeriod`   = band%E(count of discussions in period) ∈ {0,1}
-  - `yearlyEd`   = mean(edPeriod over non-empty periods) ∈ [0,1]
-  - **`yearlyTotal = yearlyShop × 0.80 + yearlyEd × 0.10`** ∈ [0, 0.90]
+- **Junior:** `yearlyTotal = yearlyShop + yearlyRfi × 0.10`
+- **Senior:** `yearlyTotal = yearlyShop × 0.80 + yearlyEd × 0.10`
 
-> ⚠ **Faithful-but-flagged:** Junior totals to **100%** while Senior totals to **90%** in the source sheet
-> (Senior has no 10% slice for the third lever). This is preserved exactly but driven by a **per-role formula
-> config** (`role_score_formula`) so the business owner can correct it later without code changes.
-
-> 🐞 **Source bug NOT reproduced:** several Senior `External Error` cells use `IFS(..., C36>=A26, 0%)` —
-> they reference the *next* row `C36` instead of their own `C35`. Our engine evaluates each metric against
-> **its own** raw value. This is a faithful-to-intent fix, documented here so cached Excel values that relied
-> on the bug may differ by the affected metric.
+Role formulas are configuration, not scoring-engine code. The example values and role formulas are based on an employer-provided reference rubric; obtain permission before publishing or reusing employer-specific rules. They are not validated for use by another organization.
 
 ---
-
 ## 4. Synthetic regression fixtures
 
 The test suite uses deterministic synthetic inputs to exercise each band and role formula. These examples are generated for this public documentation; they do not reproduce employee appraisals.
