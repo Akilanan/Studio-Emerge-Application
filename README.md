@@ -30,6 +30,22 @@ apps/web             React + Vite + Tailwind + TanStack Query + Recharts. Live-s
 | Backend   | NestJS 10, Prisma 6, PostgreSQL, Passport-JWT, class-validator, ExcelJS |
 | Shared    | `@detailer/scoring` — the single source of truth for rubric bands, weights, and rollups |
 
+## How it fits together
+
+\`\`\`mermaid
+flowchart LR
+  Reviewer[Reviewer] --> Web[React web app]
+  Web -->|live preview| Engine[Shared scoring engine]
+  Web -->|authenticated requests| API[NestJS API]
+  API --> Engine
+  API --> DB[(PostgreSQL via Prisma)]
+  DB --> Snapshots[Versioned rubrics and evaluation snapshots]
+  API --> Export[Excel export]
+\`\`\`
+
+The scoring package is shared by the browser preview and server-side calculation path. The API persists raw inputs and rubric-version snapshots; scores are derived through the same engine so the UI and stored results follow one rule set.
+
+
 **Design principle (the engine is sacred):** raw inputs are stored; every percentage is derived by the engine
 from the **active rubric version**. Each evaluation snapshots the rubric version + weightages it was scored
 with, so rubric changes never rewrite history.
