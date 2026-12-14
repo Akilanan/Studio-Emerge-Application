@@ -7,9 +7,7 @@ A web app that replaces the manual **STOP Meeting / Detailing** Excel workbook u
 app auto-computes every band %, weighted score, and the 15-day → yearly rollup using a **versioned rubric**,
 and surfaces each detailer's appraisal on a clean dashboard.
 
-The scoring rules were transcribed and **verified against the real workbook** — see
-[`DOMAIN_SPEC.md`](DOMAIN_SPEC.md). The engine reproduces the spreadsheet's numbers exactly
-(e.g. Vasuki FY2026 yearly = **0.68**, Tinesh = **0.84**).
+The scoring engine and configurable rubric are described in [`DOMAIN_SPEC.md`](DOMAIN_SPEC.md). Public demo records use synthetic people and project labels; no source workbook or employee-level timesheet exports are distributed in this portfolio copy.
 
 ---
 
