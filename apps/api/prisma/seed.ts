@@ -142,7 +142,7 @@ async function main() {
     // 4) Projects
     const projectDefs = [
       { code: 'TASMAN-E', name: 'Sample Project A' },
-      { code: 'GLEN', name: 'Glen' },
+      { code: 'GLEN', name: 'Sample Project B' },
       { code: 'Sample Project C', name: 'Sample Project C' },
       { code: '850-TURK', name: 'Sample Project D' },
       { code: 'RNH', name: 'RNH' }, // Architecture project
@@ -159,8 +159,8 @@ async function main() {
 
     // 5) Employees
     const employeeDefs = [
-      { code: 'EMP-VASUKI', fullName: 'Demo Detailer 03', level: DetailerLevel.JUNIOR },
-      { code: 'EMP-TINESH', fullName: 'Demo Detailer 01', level: DetailerLevel.SENIOR },
+      { code: 'EMP-DEMO-DETAILER-03', fullName: 'Demo Detailer 03', level: DetailerLevel.JUNIOR },
+      { code: 'EMP-DEMO-DETAILER-01', fullName: 'Demo Detailer 01', level: DetailerLevel.SENIOR },
       { code: 'EMP-JANAGAN', fullName: 'Demo Detailer 02', level: DetailerLevel.SENIOR },
       // Architecture department
       { code: 'EMP-VIKASINI', fullName: 'Demo Architect 03', level: DetailerLevel.JUNIOR_ARCHITECT },
@@ -179,8 +179,8 @@ async function main() {
     }
 
     // 6) Sample appraisal data for Vasuki (fiscal 2026, April) — reproduces the verified 0.68 yearly.
-    await seedVasuki2026(versionId, metricId, projects, employees['EMP-VASUKI']!, admin.id);
-    await seedTinesh2026(versionId, metricId, projects, employees['EMP-TINESH']!, admin.id);
+    await seedVasuki2026(versionId, metricId, projects, employees['EMP-DEMO-DETAILER-03']!, admin.id);
+    await seedTinesh2026(versionId, metricId, projects, employees['EMP-DEMO-DETAILER-01']!, admin.id);
 
     // Architecture sample data (verified vs the Architecture workbook: drawings score 0.56 / 0.74).
     await seedArchitect(versionId, metricId, projects, employees['EMP-VIKASINI']!, DetailerLevel.JUNIOR_ARCHITECT, admin.id, 2);
