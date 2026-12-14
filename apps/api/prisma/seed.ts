@@ -179,8 +179,8 @@ async function main() {
     }
 
     // 6) Sample appraisal data for demo_detailer_03 (fiscal 2026, April) — reproduces the verified 0.68 yearly.
-    await seedVasuki2026(versionId, metricId, projects, employees['EMP-DEMO-DETAILER-03']!, admin.id);
-    await seedTinesh2026(versionId, metricId, projects, employees['EMP-DEMO-DETAILER-01']!, admin.id);
+    await seeddemo_detailer_032026(versionId, metricId, projects, employees['EMP-DEMO-DETAILER-03']!, admin.id);
+    await seeddemo_detailer_012026(versionId, metricId, projects, employees['EMP-DEMO-DETAILER-01']!, admin.id);
 
     // Architecture sample data (verified vs the Architecture workbook: drawings score 0.56 / 0.74).
     await seedArchitect(versionId, metricId, projects, employees['EMP-demo_architect_03']!, DetailerLevel.JUNIOR_ARCHITECT, admin.id, 2);
@@ -273,7 +273,7 @@ async function addDrawing(
   });
 }
 
-async function seedVasuki2026(
+async function seeddemo_detailer_032026(
   versionId: string,
   metricId: Map<string, string>,
   projects: Record<string, string>,
@@ -308,7 +308,7 @@ async function seedVasuki2026(
   }
 }
 
-async function seedTinesh2026(
+async function seeddemo_detailer_012026(
   versionId: string,
   metricId: Map<string, string>,
   projects: Record<string, string>,
