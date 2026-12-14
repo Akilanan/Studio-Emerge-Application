@@ -141,10 +141,10 @@ async function main() {
   if (seedDemo) {
     // 4) Projects
     const projectDefs = [
-      { code: 'TASMAN-E', name: 'Tasman East' },
+      { code: 'TASMAN-E', name: 'Sample Project A' },
       { code: 'GLEN', name: 'Glen' },
-      { code: 'DLAHP', name: 'DLAHP' },
-      { code: '850-TURK', name: '850 Turk' },
+      { code: 'Sample Project C', name: 'Sample Project C' },
+      { code: '850-TURK', name: 'Sample Project D' },
       { code: 'RNH', name: 'RNH' }, // Architecture project
     ];
     const projects: Record<string, string> = {};
@@ -159,14 +159,14 @@ async function main() {
 
     // 5) Employees
     const employeeDefs = [
-      { code: 'EMP-VASUKI', fullName: 'Vasuki', level: DetailerLevel.JUNIOR },
-      { code: 'EMP-TINESH', fullName: 'Tinesh', level: DetailerLevel.SENIOR },
-      { code: 'EMP-JANAGAN', fullName: 'Janagan', level: DetailerLevel.SENIOR },
+      { code: 'EMP-VASUKI', fullName: 'Demo Detailer 03', level: DetailerLevel.JUNIOR },
+      { code: 'EMP-TINESH', fullName: 'Demo Detailer 01', level: DetailerLevel.SENIOR },
+      { code: 'EMP-JANAGAN', fullName: 'Demo Detailer 02', level: DetailerLevel.SENIOR },
       // Architecture department
-      { code: 'EMP-VIKASINI', fullName: 'Vikasini', level: DetailerLevel.JUNIOR_ARCHITECT },
-      { code: 'EMP-CHANDRU', fullName: 'Chandru', level: DetailerLevel.JUNIOR_ARCHITECT },
+      { code: 'EMP-VIKASINI', fullName: 'Demo Architect 03', level: DetailerLevel.JUNIOR_ARCHITECT },
+      { code: 'EMP-CHANDRU', fullName: 'Demo Architect 02', level: DetailerLevel.JUNIOR_ARCHITECT },
       { code: 'EMP-NITHYA', fullName: 'Nithya', level: DetailerLevel.JUNIOR_ARCHITECT },
-      { code: 'EMP-ANUSUBHA', fullName: 'Anusubha', level: DetailerLevel.SENIOR_ARCHITECT },
+      { code: 'EMP-ANUSUBHA', fullName: 'Demo Architect 04', level: DetailerLevel.SENIOR_ARCHITECT },
     ];
     const employees: Record<string, string> = {};
     for (const e of employeeDefs) {
@@ -318,8 +318,8 @@ async function seedTinesh2026(
   const p1 = await ensurePeriod(employeeId, 2026, 1, 'Apr 01 – Apr 15', '2026-04-01', '2026-04-15');
 
   const specs: DrawSpec[] = [
-    { project: 'DLAHP', shopName: 'Level 2 - Top of Slab', revision: 'R7', date: '2026-04-03', estimateMinutes: 120, detailingMinutes: 90, counts: { EXTERNAL_ERROR: 0, RFI_NOT_CAPTURED: 0 } },
-    { project: 'DLAHP', shopName: 'Level 3 - Top of Slab', revision: 'R6', date: '2026-04-03', estimateMinutes: 120, detailingMinutes: 105, counts: { EXTERNAL_ERROR: 0, RFI_NOT_CAPTURED: 0 } },
+    { project: 'Sample Project C', shopName: 'Level 2 - Top of Slab', revision: 'R7', date: '2026-04-03', estimateMinutes: 120, detailingMinutes: 90, counts: { EXTERNAL_ERROR: 0, RFI_NOT_CAPTURED: 0 } },
+    { project: 'Sample Project C', shopName: 'Level 3 - Top of Slab', revision: 'R6', date: '2026-04-03', estimateMinutes: 120, detailingMinutes: 105, counts: { EXTERNAL_ERROR: 0, RFI_NOT_CAPTURED: 0 } },
     { project: '850-TURK', shopName: 'Level 8 - Top of Slab', revision: 'R1', date: '2026-04-06', estimateMinutes: 960, detailingMinutes: 925, counts: { EXTERNAL_ERROR: 1, RFI_NOT_CAPTURED: 0 } },
   ];
   for (const spec of specs) {
